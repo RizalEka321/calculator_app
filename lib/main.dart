@@ -1,52 +1,65 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
+
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+    ),
+  );
+
+  SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.manual,
+    overlays: SystemUiOverlay.values,
+  );
+
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Calculator',
+
+      themeMode: ThemeMode.system,
+
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: Colors.white,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.blue,
+          brightness: Brightness.light,
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF1A1A1A),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.deepPurple,
+          brightness: Brightness.dark,
+        ),
+      ),
+
+      home: const MyHomePage(title: 'Calculator'),
     );
   }
 }
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
   final String title;
 
   @override
@@ -54,68 +67,292 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+  String history = "";
+  String display = "0";
+  double? firstNumber;
+  String? operator;
+  bool shouldReset = false;
 
-  void _incrementCounter() {
+  String clean(double value) {
+    String text;
+    if (value % 1 == 0) {
+      text = value.toInt().toString();
+    } else {
+      text = value.toString();
+    }
+    return text.replaceAll(".", ",");
+  }
+
+  void onButtonPressed(String value) {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      if (value == "AC") {
+        history = "";
+        display = "0";
+        firstNumber = null;
+        operator = null;
+        shouldReset = false;
+        return;
+      }
+
+      if (value == "⌫") {
+        if (display.length > 1) {
+          display = display.substring(0, display.length - 1);
+        } else {
+          display = "0";
+        }
+        return;
+      }
+
+      if (value == "±") {
+        if (display != "0") {
+          if (display.startsWith("-")) {
+            display = display.substring(1);
+          } else {
+            display = "-$display";
+          }
+        }
+        return;
+      }
+
+      if (value == "%") {
+        double num = double.tryParse(display.replaceAll(",", ".")) ?? 0;
+        display = clean(num / 100);
+        return;
+      }
+
+      if (["÷", "×", "−", "+"].contains(value)) {
+        history = "$display $value";
+        firstNumber = double.tryParse(display.replaceAll(",", "."));
+        operator = value;
+        shouldReset = true;
+        return;
+      }
+
+      if (value == "=") {
+        if (firstNumber != null && operator != null) {
+          double second = double.tryParse(display.replaceAll(",", ".")) ?? 0;
+          double result = 0;
+
+          switch (operator) {
+            case "+":
+              result = firstNumber! + second;
+              break;
+            case "−":
+              result = firstNumber! - second;
+              break;
+            case "×":
+              result = firstNumber! * second;
+              break;
+            case "÷":
+              result = second == 0 ? 0 : firstNumber! / second;
+              break;
+          }
+
+          history = "${clean(firstNumber!)} $operator ${clean(second)}";
+          display = clean(result);
+
+          operator = null;
+          firstNumber = null;
+          shouldReset = true;
+        }
+        return;
+      }
+
+      if (shouldReset) {
+        display = (value == ",") ? "0," : value;
+        shouldReset = false;
+      } else {
+        String digitsOnly = display.replaceAll(RegExp(r'[^0-9]'), '');
+        if (digitsOnly.length >= 18 && value != ",") return;
+        if (value == "," && display.contains(",")) return;
+
+        if (display == "0" && value != ",") {
+          display = value;
+        } else {
+          display += value;
+        }
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    bool isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            // DISPLAY
+            Container(
+              padding: const EdgeInsets.all(25),
+              alignment: Alignment.bottomRight,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    history,
+                    style: TextStyle(
+                      color: isDark ? Colors.white54 : Colors.black54,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w300,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    display,
+                    maxLines: 2,
+                    softWrap: true,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : Colors.black,
+                      fontSize: 60,
+                      fontWeight: FontWeight.w300,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // BUTTONS
+            Expanded(
+              flex: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark
+                          ? const Color(0xFF333333)
+                          : Colors.grey[300]!,
+                      width: 1.0,
+                    ),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.15),
+                      offset: const Offset(0, -4),
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    buildButtonRow(["AC", "±", "%", "÷"]),
+                    buildButtonRow(["7", "8", "9", "×"]),
+                    buildButtonRow(["4", "5", "6", "−"]),
+                    buildButtonRow(["1", "2", "3", "+"]),
+                    buildButtonRow(["⌫", "0", ",", "="]),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  /// ROW BUILDER
+  Widget buildButtonRow(List<String> buttons, {bool isLast = false}) {
+    bool isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: buttons.map((text) {
+        bool isOperator = ["÷", "×", "−", "+", "="].contains(text);
+
+        return CalculatorButton(
+          text: text,
+          width: isLast && text == "0" ? 160 : 75,
+          background: isOperator
+              ? Colors.orange
+              : (isDark ? Colors.grey[850]! : Colors.grey[300]!),
+          textColor: isDark ? Colors.white : Colors.black,
+          onTap: () => onButtonPressed(text),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class CalculatorButton extends StatefulWidget {
+  final String text;
+  final double width;
+  final Color background;
+  final Color textColor;
+  final Function() onTap;
+
+  const CalculatorButton({
+    super.key,
+    required this.text,
+    required this.width,
+    required this.background,
+    required this.textColor,
+    required this.onTap,
+  });
+
+  @override
+  State<CalculatorButton> createState() => _CalculatorButtonState();
+}
+
+class _CalculatorButtonState extends State<CalculatorButton> {
+  double scale = 1.0;
+  bool isPressed = false;
+
+  void _onPress() {
+    setState(() {
+      scale = 0.95;
+      isPressed = true;
+    });
+
+    Future.delayed(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      setState(() {
+        scale = 1.0;
+        isPressed = false;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => _onPress(),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: scale,
+        duration: const Duration(milliseconds: 80),
+        child: Container(
+          margin: const EdgeInsets.all(8),
+          width: widget.width,
+          height: 75,
+          decoration: BoxDecoration(
+            color: isPressed
+                ? widget.background.withOpacity(0.7)
+                : widget.background,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.25),
+                offset: const Offset(4, 4),
+                blurRadius: 10,
+              ),
+            ],
+          ),
+          child: Center(
+            child: Text(
+              widget.text,
+              style: TextStyle(fontSize: 25, color: widget.textColor),
+            ),
+          ),
+        ),
       ),
     );
   }
